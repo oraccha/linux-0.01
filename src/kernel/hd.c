@@ -407,7 +407,13 @@ void hd_init(void)
 		hd[i*5].nr_sects = hd_info[i].head*
 				hd_info[i].sect*hd_info[i].cyl;
 	}
-	set_trap_gate(0x2E,&hd_interrupt);
+	/* Interrupt gate, not trap gate: under QEMU the next sector is ready
+	 * immediately, so a nested IRQ14 re-entered read_intr() before
+	 * nsector was decremented and overwrote sector 0 (0.11 does this too). */
+	set_intr_gate(0x2E,&hd_interrupt);
+	/* QEMU/SeaBIOS may leave the (absent) slave selected, whose status
+	 * reads 0 -> controller_ready() fails. Select the master first. */
+	outb_p(0xA0,HD_CURRENT);
 	outb_p(inb_p(0x21)&0xfb,0x21);
 	outb(inb_p(0xA1)&0xbf,0xA1);
 }

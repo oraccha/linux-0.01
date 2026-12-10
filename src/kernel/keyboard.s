@@ -219,15 +219,22 @@ func_table:
 	.long 0x455b5b1b,0x465b5b1b,0x475b5b1b,0x485b5b1b
 	.long 0x495b5b1b,0x4a5b5b1b,0x4b5b5b1b,0x4c5b5b1b
 
+/*
+ * US layout (QEMU sends US-position scancodes). Linus' original Finnish
+ * maps were:
+ *   key_map:   "1234567890+'" "qwertyuiop}" 0,10,0 "asdfghjkl|{" 0,0 "'zxcvbnm,.-"
+ *   shift_map: "!\"#$%&/()=?`" "QWERTYUIOP]^" 10,0 "ASDFGHJKL\\[" 0,0 "*ZXCVBNM;:_"
+ */
 key_map:
 	.byte 0,27
-	.ascii "1234567890+'"
+	.ascii "1234567890-="
 	.byte 127,9
-	.ascii "qwertyuiop}"
-	.byte 0,10,0
-	.ascii "asdfghjkl|{"
-	.byte 0,0
-	.ascii "'zxcvbnm,.-"
+	.ascii "qwertyuiop[]"
+	.byte 10,0
+	.ascii "asdfghjkl;'"
+	.ascii "`"
+	.byte 0
+	.ascii "\\zxcvbnm,./"
 	.byte 0,'*,0,32		/* 36-39 */
 	.fill 16,1,0		/* 3A-49 */
 	.byte '-,0,0,0,'+	/* 4A-4E */
@@ -237,13 +244,14 @@ key_map:
 
 shift_map:
 	.byte 0,27
-	.ascii "!\"#$%&/()=?`"
+	.ascii "!@#$%^&*()_+"
 	.byte 127,9
-	.ascii "QWERTYUIOP]^"
+	.ascii "QWERTYUIOP{}"
 	.byte 10,0
-	.ascii "ASDFGHJKL\\["
-	.byte 0,0
-	.ascii "*ZXCVBNM;:_"
+	.ascii "ASDFGHJKL:\""
+	.ascii "~"
+	.byte 0
+	.ascii "|ZXCVBNM<>?"
 	.byte 0,'*,0,32		/* 36-39 */
 	.fill 16,1,0		/* 3A-49 */
 	.byte '-,0,0,0,'+	/* 4A-4E */

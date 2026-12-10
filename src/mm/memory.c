@@ -48,7 +48,7 @@ register unsigned long __res asm("ax");
 	"leal 4092(%%edx),%%edi\n\t"
 	"rep ; stosl\n\t"
 	"movl %%edx,%%eax\n"
-	"1:"
+	"1:\tcld"
 	:"=a" (__res)
 	,"=c" (__fa0),"=D" (__fa1):"0" (0),"i" (LOW_MEM),"1" ((long)(PAGING_PAGES)),
 	"2" ((long)(mem_map+PAGING_PAGES-1))

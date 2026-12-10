@@ -120,7 +120,8 @@ static void scrdown(void)
 		"addl $2,%%edi\n\t"	/* %edi has been decremented by 4 */
 		"movl _columns,%%ecx\n\t"
 		"rep\n\t"
-		"stosw"
+		"stosw\n\t"
+		"cld"	/* modern gcc assumes DF=0 */
 		:"=a" (__fa0),"=c" (__fa1),"=D" (__fa2),"=S" (__fa3):"0" ((long)(0x0720)),
 		"1" ((long)((bottom-top-1)*columns>>1)),
 		"2" ((long)(origin+(columns<<1)*bottom-4)),

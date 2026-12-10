@@ -18,7 +18,8 @@ gcc can't see.  The statement is wrapped in a GNU statement-expression so
 the dummies can be declared anywhere an asm statement could appear
 (including inside macros).
 
-Usage: fixasm.py FILE...   (rewrites in place, prints what it changed)
+Usage: fixasm.py FILE...            (rewrites in place, prints what it changed)
+       fixasm.py --barrier FILE...  (make every asm volatile + "memory")
 """
 import re
 import sys
@@ -166,7 +167,28 @@ def fix_asm(stmt):
     return asm, sorted(drop)
 
 
-def process(path):
+def add_barrier(stmt):
+    """--barrier mode: make the asm a compiler barrier (volatile + "memory").
+    gcc 1.x never moved memory accesses across an asm; port I/O, cli/sti and
+    descriptor-writing helpers in 0.01 silently rely on that."""
+    m = re.match(r'(__asm__|asm)(\s*(?:__volatile__|__volatile|volatile)?)\s*\(', stmt)
+    body = stmt[m.end():-1]
+    secs = split_top(body, ':')
+    if len(secs) < 2:           # register variable declaration, not a statement
+        return None
+    if len(secs) == 4 and '"memory"' in secs[3]:
+        return None
+    while len(secs) < 3:
+        secs.append('')
+    if len(secs) == 3:
+        secs.append('"memory"')
+    else:
+        secs[3] = secs[3].rstrip() + ',"memory"' if secs[3].strip(' \t\n\\') else '"memory"'
+    return '__asm__ __volatile__(' + ':'.join(secs) + ')', ['memory']
+
+
+def process(path, fixer=None):
+    fixer = fixer or fix_asm
     src = open(path).read()
     out, i, changes = [], 0, 0
     pat = re.compile(r'\b(__asm__|asm)\s*(?:__volatile__|__volatile|volatile)?\s*\(')
@@ -176,7 +198,7 @@ def process(path):
             break
         end = match_paren(src, m.end() - 1)
         stmt = src[m.start():end]
-        res = fix_asm(stmt)
+        res = fixer(stmt)
         out.append(src[i:m.start()])
         if res:
             out.append(res[0])
@@ -192,5 +214,9 @@ def process(path):
 
 
 if __name__ == '__main__':
-    for p in sys.argv[1:]:
-        process(p)
+    args = sys.argv[1:]
+    fixer = None
+    if args and args[0] == '--barrier':
+        fixer, args = add_barrier, args[1:]
+    for p in args:
+        process(p, fixer)

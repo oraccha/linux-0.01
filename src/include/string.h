@@ -354,7 +354,8 @@ if (dest<src)
 else
 ({ long __fa0,__fa1,__fa2; __asm__ __volatile__("std\n\t"
 	"rep\n\t"
-	"movsb"
+	"movsb\n\t"
+	"cld"
 	:"=c" (__fa0),"=S" (__fa1),"=D" (__fa2):"0" ((long)(n)),"1" ((long)(src+n-1)),"2" ((long)(dest+n-1))
 	:"memory"); });
 return dest;

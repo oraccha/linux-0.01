@@ -1,0 +1,108 @@
+# Linux 0.01 on modern gcc + QEMU
+
+Linus Torvalds' original Linux 0.01 (September 1991, from
+`kernel.org/pub/linux/kernel/Historic/linux-0.01.tar.gz`), built with a current
+gcc/binutils and booted in QEMU, up to a working shell on a Minix v1 root disk.
+
+Unlike the existing ports (mariuz/isoux, all based on Abdel Benamrouche's 2008
+"0.01-rm"), this keeps the kernel as close to the original as possible: a.out
+executables, the original 0.01 system calls, no ELF loader, no added syscalls.
+The first commit in git is the untouched 1991 tree; every change since is in
+the history.
+
+## Quick start (macOS, Apple Silicon is fine)
+
+```bash
+brew install qemu          # host emulator
+./build.sh                 # kernel + userland + disk images (needs Docker)
+./run.sh                   # boot; the console is the QEMU window
+```
+
+`build.sh` compiles in an `linux/amd64` Debian container (`gcc -m32`, binutils,
+`bin86` for the 16-bit boot sector) and produces:
+
+| file | contents |
+|---|---|
+| `out/floppy.img` | boot sector + kernel (`src/Image`), padded to 1.44MB |
+| `out/hd.img` | IDE disk, 20 cyl × 16 heads × 63 sectors; partition 1 = Minix v1 root |
+
+The disk geometry is compiled into the kernel (`QEMU_HD` in
+`src/include/linux/config.h`) and pinned on the QEMU command line in `run.sh`;
+0.01 does not probe it.
+
+## What you get
+
+```
+Partition table ok.
+9902/10048 free blocks
+3341/3360 free inodes
+1522 buffers = 1558528 bytes buffer space
+ Ok.
+
+Linux 0.01 mini shell. Type 'help'.
+# ls -l /bin
+```
+
+`init/main.c` runs `/bin/update` and `/bin/sh` on `/dev/tty0`, as in 1991.
+
+* `/bin/update` is the **original 1991 binary** from the 0.01 release
+  (oldlinux.org mirror), executed unmodified by the rebuilt kernel.
+* The 0.01 release's `bash.Z` could not be found, so `/bin/sh` is a small
+  stand-in shell (`userland/sh.c`). `ls cat echo mkdir rm` are likewise tiny
+  programs over raw `int $0x80` syscalls, linked at address 0 and wrapped into
+  ZMAGIC a.out by `tools-modern/mkaout.py`.
+* New directories come out `rw-r--r--`: that is 0.01's own `umask` of 0133
+  in `INIT_TASK`, not a porting bug.
+
+## What had to change in the kernel, and why
+
+Build system
+* `gas`/`gld`/`gar` → `as --32`/`ld -m elf_i386`/`ar`; CFLAGS
+  `-m32 -std=gnu89 -fleading-underscore -fno-builtin -fno-stack-protector -fno-pic …`
+  (`-fleading-underscore` keeps the a.out symbol names the assembly uses).
+* The kernel is linked as ELF at 0 and flattened with `objcopy`; `tools/build.c`
+  no longer strips a 1024-byte a.out header. `SYSSIZE` is computed with `stat`.
+* `boot/boot.s` is assembled with bin86 `as86`; its Minix-style `|` comments
+  are converted to `!` at build time (the source file is unchanged).
+
+Assembler syntax (old gas → current gas)
+* `.align n` → `.p2align n`; `*` on indirect `call`/`ljmp`;
+  `xorl %al,%al` → `xorl %eax,%eax` (old gas sized by the suffix).
+
+Inline asm semantics (where modern gcc is stricter or optimises harder)
+* Inputs that also appear in the clobber list are rejected by modern gcc.
+  `tools-modern/fixasm.py` rewrites them mechanically into dummy outputs tied
+  to the inputs and renumbers `%N` (string.h, memory.h, console.c, hd.c, …).
+* `io.h`, `system.h`, `segment.h` asm are made compiler barriers
+  (`volatile` + `"memory"`): gcc 1.x never moved memory accesses across asm.
+* Byte operands use `"q"`; `switch_to` declares `%ecx` as modified;
+  `get_base` output is early-clobber.
+* `std` without a following `cld` (get_free_page, memmove, scrdown, head.s):
+  modern gcc emits its own `rep movs` (e.g. struct copy in `copy_process`)
+  assuming DF=0, so DF is restored.
+* `main.c` syscall stubs are `extern inline` + `always_inline`; `console.c`
+  statics referenced by name from asm are marked `used`.
+
+Running under QEMU
+* `hd_init` selects the master drive first (SeaBIOS can leave the absent slave
+  selected, whose status reads 0).
+* The HD IRQ uses an interrupt gate instead of a trap gate (as 0.11 does): QEMU
+  has the next sector ready instantly, so a nested IRQ re-entered `read_intr`
+  and overwrote sector 0 — about 1 boot in 10 died with "Bad partition table".
+* Keyboard maps switched from Finnish to US (QEMU sends US-position scancodes);
+  the original maps are kept in a comment in `kernel/keyboard.s`.
+* `QEMU_HD` disk type added to `config.h` (original `LINUS_HD`/`LASU_HD` kept).
+
+## Tools
+
+* `tools-modern/fixasm.py` — inline-asm constraint rewriter (`--barrier` mode too)
+* `tools-modern/mkminix.py` — MBR + Minix v1 filesystem builder, no mount needed
+* `tools-modern/mkaout.py` — flat binary → 0.01 ZMAGIC a.out
+* `tools-modern/qshot.py` — headless boot, type keys, save a PNG of the screen
+
+```bash
+python3 tools-modern/qshot.py out/shot.png 10 'ls -l /bin
+' -- -m 16 -drive file=out/floppy.img,if=floppy,format=raw \
+  -drive file=out/hd.img,if=none,id=hd0,format=raw \
+  -device ide-hd,drive=hd0,bus=ide.0,cyls=20,heads=16,secs=63 -boot a
+```
