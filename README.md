@@ -16,7 +16,12 @@ the history.
 brew install qemu          # host emulator
 ./build.sh                 # kernel + userland + disk images (needs Docker)
 ./run.sh                   # boot; the console is the QEMU window
+./run-term.sh              # same, console drawn in this terminal (curses)
 ```
+
+`run-term.sh` quits with Esc 2 (QEMU monitor), then `quit`. It also opens
+`out/monitor.sock`, so another shell (or an agent) can type into the guest:
+`python3 tools-modern/qtype.py 'ls -l /bin\n'`.
 
 `build.sh` compiles in an `linux/amd64` Debian container (`gcc -m32`, binutils,
 `bin86` for the 16-bit boot sector) and produces:
@@ -98,6 +103,10 @@ Running under QEMU
 * The HD IRQ uses an interrupt gate instead of a trap gate (as 0.11 does): QEMU
   has the next sector ready instantly, so a nested IRQ re-entered `read_intr`
   and overwrote sector 0 — about 1 boot in 10 died with "Bad partition table".
+* `add_request` runs with interrupts off (as in 0.11). If a request completed
+  while `sorting` was set, `do_request` returned early but left `do_hd` set,
+  so the queue was never restarted and the reader slept forever. With QEMU's
+  instant disk this hung the 200 KB bash `execve` in some boots.
 * Keyboard maps switched from Finnish to US (QEMU sends US-position scancodes);
   the original maps are kept in a comment in `kernel/keyboard.s`.
 * `QEMU_HD` disk type added to `config.h` (original `LINUS_HD`/`LASU_HD` kept).

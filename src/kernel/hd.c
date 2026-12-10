@@ -337,6 +337,12 @@ static void add_request(struct hd_request * req)
  * This is not too high a price to pay for the ability of not
  * disabling interrupts.
  */
+	/* cli/sti added: if read_intr() finished a request while sorting was
+	 * set, its do_request() returned early but left do_hd non-NULL, so the
+	 * check below never restarted the queue and the caller slept forever.
+	 * QEMU's instant disk hits this window (bash exec hung); 0.11 also does
+	 * add_request() with interrupts off. */
+	cli();
 	sorting=1;
 	if (!(tmp=this_request))
 		this_request=req;
@@ -363,6 +369,7 @@ static void add_request(struct hd_request * req)
  */
 	if (!do_hd)
 		do_request();
+	sti();
 }
 
 void rw_abs_hd(int rw,unsigned int nr,unsigned int sec,unsigned int head,
