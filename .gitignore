@@ -8,3 +8,6 @@ src/tools/system
 src/tools/system.bin
 out/
 __pycache__/
+userland/bin/
+userland/*.elf
+userland/*.flat
