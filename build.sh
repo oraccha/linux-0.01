@@ -32,6 +32,15 @@ if [ ! -f out/dl/update ]; then
 	run out/dl "uncompress -c update.Z > update"
 fi
 
+# bash: the 0.01 bash.Z (bash 1.08) is not on any surviving mirror. The
+# oldest Linux bash binary left is bash 1.05 (no job control) on the
+# rootimage that goes with the original, unmodified 0.11 bootimage.
+if [ ! -f out/dl/bash ]; then
+	curl -sfL -o out/dl/rootimage-0.11 \
+		https://mirror.cs.msu.ru/oldlinux.org/Linux.old/images/rootimage-0.11-for-orig
+	python3 -I tools-modern/minixget.py out/dl/rootimage-0.11 0 extract /bin/sh out/dl/bash
+fi
+
 cp src/Image out/floppy.img
 truncate -s 1474560 out/floppy.img
 # geometry must match HD_TYPE in src/include/linux/config.h (QEMU_HD)

@@ -39,18 +39,27 @@ Partition table ok.
 1522 buffers = 1558528 bytes buffer space
  Ok.
 
-Linux 0.01 mini shell. Type 'help'.
-# ls -l /bin
+bash# echo abc > /tmp/f; cat /tmp/f | cat
+abc
+bash# for i in 1 2 3; do echo n$i; done
 ```
 
 `init/main.c` runs `/bin/update` and `/bin/sh` on `/dev/tty0`, as in 1991.
 
 * `/bin/update` is the **original 1991 binary** from the 0.01 release
   (oldlinux.org mirror), executed unmodified by the rebuilt kernel.
-* The 0.01 release's `bash.Z` could not be found, so `/bin/sh` is a small
-  stand-in shell (`userland/sh.c`). `ls cat echo mkdir rm` are likewise tiny
-  programs over raw `int $0x80` syscalls, linked at address 0 and wrapped into
-  ZMAGIC a.out by `tools-modern/mkaout.py`.
+* `/bin/sh` is **GNU bash 1.05** (1990, no job control), an unmodified
+  period Linux binary. The 0.01 release shipped `bash.Z` (bash 1.08), but that
+  file is on no surviving mirror. The oldest Linux bash binary left is the one
+  on `rootimage-0.11-for-orig` (oldlinux.org), the root disk for the original,
+  unmodified 0.11 bootimage. `build.sh` downloads that image and extracts
+  `/bin/sh` with `tools-modern/minixget.py`. It runs on 0.01 unchanged:
+  pipes, redirection, `for`, `&&`/`||`, line editing. Keys typed before the
+  first `bash#` prompt are lost.
+* `/bin/msh` is the small stand-in shell written for this port
+  (`userland/sh.c`, builtins `cd exit sync help`). `ls cat echo mkdir rm sync`
+  are likewise tiny programs over raw `int $0x80` syscalls, linked at address 0
+  and wrapped into ZMAGIC a.out by `tools-modern/mkaout.py`.
 * New directories come out `rw-r--r--`: that is 0.01's own `umask` of 0133
   in `INIT_TASK`, not a porting bug.
 
