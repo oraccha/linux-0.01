@@ -4,15 +4,17 @@
 # remove them from the CFLAGS defines.
 #
 
-AS86	=as -0 -a
+AS86	=as86 -0 -a
 CC86	=cc -0
-LD86	=ld -0
+LD86	=ld86 -0
 
-AS	=gas
-LD	=gld
-LDFLAGS	=-s -x -M
+# Modern toolchain: build an ELF kernel linked at 0, then flatten it
+AS	=as --32
+LD	=ld -m elf_i386
+LDFLAGS	=-M -Ttext 0 -e startup_32 -nostdlib
 CC	=gcc
-CFLAGS	=-Wall -O -fstrength-reduce -fomit-frame-pointer -fcombine-regs
+CFLAGS	=-Wall -O -fstrength-reduce -fomit-frame-pointer \
+	-m32 -march=i386 -std=gnu89 -fleading-underscore -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -fcf-protection=none -fno-strict-aliasing
 CPP	=gcc -E -nostdinc -Iinclude
 
 ARCHIVES=kernel/kernel.o mm/mm.o fs/fs.o
@@ -29,14 +31,15 @@ LIBS	=lib/lib.a
 
 all:	Image
 
-Image: boot/boot tools/system tools/build
-	tools/build boot/boot tools/system > Image
-	sync
+Image: boot/boot tools/system.bin tools/build
+	tools/build boot/boot tools/system.bin > Image
 
+tools/system.bin: tools/system
+	objcopy -O binary -R .note -R .note.gnu.property -R .comment tools/system tools/system.bin
+
+# host tool: built natively, not with the kernel flags
 tools/build: tools/build.c
-	$(CC) $(CFLAGS) \
-	-o tools/build tools/build.c
-	chmem +65000 tools/build
+	gcc -O -o tools/build tools/build.c
 
 boot/head.o: boot/head.s
 
@@ -47,29 +50,32 @@ tools/system:	boot/head.o init/main.o \
 	$(LIBS) \
 	-o tools/system > System.map
 
-kernel/kernel.o:
+kernel/kernel.o: FORCE
 	(cd kernel; make)
 
-mm/mm.o:
+mm/mm.o: FORCE
 	(cd mm; make)
 
-fs/fs.o:
+fs/fs.o: FORCE
 	(cd fs; make)
 
-lib/lib.a:
+lib/lib.a: FORCE
 	(cd lib; make)
 
-boot/boot:	boot/boot.s tools/system
-	(echo -n "SYSSIZE = (";ls -l tools/system | grep system \
-		| cut -c25-31 | tr '\012' ' '; echo "+ 15 ) / 16") > tmp.s
-	cat boot/boot.s >> tmp.s
+boot/boot:	boot/boot.s tools/system.bin
+	echo "SYSSIZE = $$(( ($$(stat -c %s tools/system.bin) + 15) / 16 ))" > tmp.s
+	# Minix as used '|' for comments; bin86 as86 uses '!'
+	sed 's/|/!/' boot/boot.s >> tmp.s
 	$(AS86) -o boot/boot.o tmp.s
 	rm -f tmp.s
 	$(LD86) -s -o boot/boot boot/boot.o
 
+# always recurse so edits in subdirectories are picked up
+FORCE:
+
 clean:
 	rm -f Image System.map tmp_make boot/boot core
-	rm -f init/*.o boot/*.o tools/system tools/build
+	rm -f init/*.o boot/*.o tools/system tools/system.bin tools/build
 	(cd mm;make clean)
 	(cd fs;make clean)
 	(cd kernel;make clean)

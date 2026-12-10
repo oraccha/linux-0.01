@@ -66,10 +66,10 @@ static void rw_abs_hd(int rw,unsigned int nr,unsigned int sec,unsigned int head,
 void hd_init(void);
 
 #define port_read(port,buf,nr) \
-__asm__("cld;rep;insw"::"d" (port),"D" (buf),"c" (nr):"cx","di")
+({ long __fa0,__fa1; __asm__ __volatile__("cld;rep;insw":"=D" (__fa0),"=c" (__fa1):"d" (port),"0" ((long)(buf)),"1" ((long)(nr)):"memory"); })
 
 #define port_write(port,buf,nr) \
-__asm__("cld;rep;outsw"::"d" (port),"S" (buf),"c" (nr):"cx","si")
+({ long __fa0,__fa1; __asm__ __volatile__("cld;rep;outsw":"=S" (__fa0),"=c" (__fa1):"d" (port),"0" ((long)(buf)),"1" ((long)(nr)):"memory"); })
 
 extern void hd_interrupt(void);
 

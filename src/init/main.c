@@ -14,10 +14,16 @@
  * won't be any messing with the stack from main(), but we define
  * some others too.
  */
-static inline _syscall0(int,fork)
-static inline _syscall0(int,pause)
-static inline _syscall0(int,setup)
-static inline _syscall0(int,sync)
+/*
+ * Modern gcc: these can't be 'static' after the prototypes in unistd.h,
+ * so use gnu89 'extern inline' (inline-only, no out-of-line copy) and
+ * force inlining to keep the "no stack after fork()" property.
+ */
+#define SC_INLINE extern inline __attribute__((always_inline))
+SC_INLINE _syscall0(int,fork)
+SC_INLINE _syscall0(int,pause)
+SC_INLINE _syscall0(int,setup)
+SC_INLINE _syscall0(int,sync)
 
 #include <linux/tty.h>
 #include <linux/sched.h>

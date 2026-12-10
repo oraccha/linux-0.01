@@ -1,0 +1,9 @@
+*.o
+*.a
+src/Image
+src/System.map
+src/boot/boot
+src/tools/build
+src/tools/system
+src/tools/system.bin
+out/

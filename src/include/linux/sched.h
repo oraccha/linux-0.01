@@ -165,45 +165,47 @@ __asm__("str %%ax\n\t" \
  * This also clears the TS-flag if the task we switched to has used
  * tha math co-processor latest.
  */
+/* modern gcc: ecx is modified by xchgl, so it must be an in/out operand */
 #define switch_to(n) {\
-struct {long a,b;} __tmp; \
-__asm__("cmpl %%ecx,_current\n\t" \
+struct {long a,b;} __tmp; long __d, __c; \
+__asm__ __volatile__("cmpl %%ecx,_current\n\t" \
 	"je 1f\n\t" \
 	"xchgl %%ecx,_current\n\t" \
 	"movw %%dx,%1\n\t" \
-	"ljmp %0\n\t" \
-	"cmpl %%ecx,%2\n\t" \
+	"ljmp *%0\n\t" \
+	"cmpl %%ecx,%4\n\t" \
 	"jne 1f\n\t" \
 	"clts\n" \
 	"1:" \
-	::"m" (*&__tmp.a),"m" (*&__tmp.b), \
-	"m" (last_task_used_math),"d" _TSS(n),"c" ((long) task[n])); \
+	:"+m" (*&__tmp.a),"+m" (*&__tmp.b),"=d" (__d),"=c" (__c) \
+	:"m" (last_task_used_math),"2" _TSS(n),"3" ((long) task[n]) \
+	:"memory"); \
 }
 
 #define PAGE_ALIGN(n) (((n)+0xfff)&0xfffff000)
 
 #define _set_base(addr,base) \
-__asm__("movw %%dx,%0\n\t" \
+({ long __fa0; __asm__ __volatile__("movw %%dx,%1\n\t" \
 	"rorl $16,%%edx\n\t" \
-	"movb %%dl,%1\n\t" \
-	"movb %%dh,%2" \
-	::"m" (*((addr)+2)), \
+	"movb %%dl,%2\n\t" \
+	"movb %%dh,%3" \
+	:"=d" (__fa0):"m" (*((addr)+2)), \
 	  "m" (*((addr)+4)), \
 	  "m" (*((addr)+7)), \
-	  "d" (base) \
-	:"dx")
+	  "0" ((long)(base)) \
+	:"memory"); })
 
 #define _set_limit(addr,limit) \
-__asm__("movw %%dx,%0\n\t" \
+({ long __fa0; __asm__ __volatile__("movw %%dx,%1\n\t" \
 	"rorl $16,%%edx\n\t" \
-	"movb %1,%%dh\n\t" \
+	"movb %2,%%dh\n\t" \
 	"andb $0xf0,%%dh\n\t" \
 	"orb %%dh,%%dl\n\t" \
-	"movb %%dl,%1" \
-	::"m" (*(addr)), \
+	"movb %%dl,%2" \
+	:"=d" (__fa0):"m" (*(addr)), \
 	  "m" (*((addr)+6)), \
-	  "d" (limit) \
-	:"dx")
+	  "0" ((long)(limit)) \
+	:"memory"); })
 
 #define set_base(ldt,base) _set_base( ((char *)&(ldt)) , base )
 #define set_limit(ldt,limit) _set_limit( ((char *)&(ldt)) , (limit-1)>>12 )

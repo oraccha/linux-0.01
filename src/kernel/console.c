@@ -33,11 +33,13 @@ static unsigned long scr_end=SCREEN_START+LINES*COLUMNS*2;
 static unsigned long pos;
 static unsigned long x,y;
 static unsigned long top=0,bottom=LINES;
-static unsigned long lines=LINES,columns=COLUMNS;
+/* used: referenced by name from inline asm, which modern gcc cannot see */
+static unsigned long lines=LINES;
+static unsigned long columns __attribute__((used)) =COLUMNS;
 static unsigned long state=0;
 static unsigned long npar,par[NPAR];
 static unsigned long ques=0;
-static unsigned char attr=0x07;
+static unsigned char attr __attribute__((used)) =0x07;
 
 /*
  * this is what the terminal answers to a ESC-Z or csi0c
@@ -71,59 +73,59 @@ static void scrup(void)
 		pos += columns<<1;
 		scr_end += columns<<1;
 		if (scr_end>SCREEN_END) {
-			__asm__("cld\n\t"
+			({ long __fa0,__fa1,__fa2; __asm__ __volatile__("cld\n\t"
 				"rep\n\t"
 				"movsl\n\t"
-				"movl _columns,%1\n\t"
+				"movl _columns,%4\n\t"
 				"rep\n\t"
 				"stosw"
-				::"a" (0x0720),
-				"c" ((lines-1)*columns>>1),
-				"D" (SCREEN_START),
-				"S" (origin)
-				:"cx","di","si");
+				:"=c" (__fa0),"=D" (__fa1),"=S" (__fa2):"a" (0x0720),
+				"0" ((long)((lines-1)*columns>>1)),
+				"1" ((long)(SCREEN_START)),
+				"2" ((long)(origin))
+				:"memory"); });
 			scr_end -= origin-SCREEN_START;
 			pos -= origin-SCREEN_START;
 			origin = SCREEN_START;
 		} else {
-			__asm__("cld\n\t"
+			({ long __fa0,__fa1; __asm__ __volatile__("cld\n\t"
 				"rep\n\t"
 				"stosl"
-				::"a" (0x07200720),
-				"c" (columns>>1),
-				"D" (scr_end-(columns<<1))
-				:"cx","di");
+				:"=c" (__fa0),"=D" (__fa1):"a" (0x07200720),
+				"0" ((long)(columns>>1)),
+				"1" ((long)(scr_end-(columns<<1)))
+				:"memory"); });
 		}
 		set_origin();
 	} else {
-		__asm__("cld\n\t"
+		({ long __fa0,__fa1,__fa2; __asm__ __volatile__("cld\n\t"
 			"rep\n\t"
 			"movsl\n\t"
 			"movl _columns,%%ecx\n\t"
 			"rep\n\t"
 			"stosw"
-			::"a" (0x0720),
-			"c" ((bottom-top-1)*columns>>1),
-			"D" (origin+(columns<<1)*top),
-			"S" (origin+(columns<<1)*(top+1))
-			:"cx","di","si");
+			:"=c" (__fa0),"=D" (__fa1),"=S" (__fa2):"a" (0x0720),
+			"0" ((long)((bottom-top-1)*columns>>1)),
+			"1" ((long)(origin+(columns<<1)*top)),
+			"2" ((long)(origin+(columns<<1)*(top+1)))
+			:"memory"); });
 	}
 }
 
 static void scrdown(void)
 {
-	__asm__("std\n\t"
+	({ long __fa0,__fa1,__fa2,__fa3; __asm__ __volatile__("std\n\t"
 		"rep\n\t"
 		"movsl\n\t"
 		"addl $2,%%edi\n\t"	/* %edi has been decremented by 4 */
 		"movl _columns,%%ecx\n\t"
 		"rep\n\t"
 		"stosw"
-		::"a" (0x0720),
-		"c" ((bottom-top-1)*columns>>1),
-		"D" (origin+(columns<<1)*bottom-4),
-		"S" (origin+(columns<<1)*(bottom-1)-4)
-		:"ax","cx","di","si");
+		:"=a" (__fa0),"=c" (__fa1),"=D" (__fa2),"=S" (__fa3):"0" ((long)(0x0720)),
+		"1" ((long)((bottom-top-1)*columns>>1)),
+		"2" ((long)(origin+(columns<<1)*bottom-4)),
+		"3" ((long)(origin+(columns<<1)*(bottom-1)-4))
+		:"memory"); });
 }
 
 static void lf(void)
@@ -182,12 +184,12 @@ static void csi_J(int par)
 		default:
 			return;
 	}
-	__asm__("cld\n\t"
+	({ long __fa0,__fa1; __asm__ __volatile__("cld\n\t"
 		"rep\n\t"
 		"stosw\n\t"
-		::"c" (count),
-		"D" (start),"a" (0x0720)
-		:"cx","di");
+		:"=c" (__fa0),"=D" (__fa1):"0" ((long)(count)),
+		"1" ((long)(start)),"a" (0x0720)
+		:"memory"); });
 }
 
 static void csi_K(int par)
@@ -213,12 +215,12 @@ static void csi_K(int par)
 		default:
 			return;
 	}
-	__asm__("cld\n\t"
+	({ long __fa0,__fa1; __asm__ __volatile__("cld\n\t"
 		"rep\n\t"
 		"stosw\n\t"
-		::"c" (count),
-		"D" (start),"a" (0x0720)
-		:"cx","di");
+		:"=c" (__fa0),"=D" (__fa1):"0" ((long)(count)),
+		"1" ((long)(start)),"a" (0x0720)
+		:"memory"); });
 }
 
 void csi_m(void)
@@ -385,10 +387,10 @@ void con_write(struct tty_struct * tty)
 						pos -= columns<<1;
 						lf();
 					}
-					__asm__("movb _attr,%%ah\n\t"
-						"movw %%ax,%1\n\t"
-						::"a" (c),"m" (*(short *)pos)
-						:"ax");
+					({ long __fa0; __asm__ __volatile__("movb _attr,%%ah\n\t"
+						"movw %%ax,%2\n\t"
+						:"=a" (__fa0):"0" ((long)(c)),"m" (*(short *)pos)
+						:"memory"); });
 					pos += 2;
 					x++;
 				} else if (c==27)

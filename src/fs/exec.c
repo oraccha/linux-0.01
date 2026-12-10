@@ -19,15 +19,15 @@ extern int sys_close(int fd);
 #define MAX_ARG_PAGES 32
 
 #define cp_block(from,to) \
-__asm__("pushl $0x10\n\t" \
+({ long __fa0,__fa1,__fa2; __asm__ __volatile__("pushl $0x10\n\t" \
 	"pushl $0x17\n\t" \
 	"pop %%es\n\t" \
 	"cld\n\t" \
 	"rep\n\t" \
 	"movsl\n\t" \
 	"pop %%es" \
-	::"c" (BLOCK_SIZE/4),"S" (from),"D" (to) \
-	:"cx","di","si")
+	:"=c" (__fa0),"=S" (__fa1),"=D" (__fa2):"0" ((long)(BLOCK_SIZE/4)),"1" ((long)(from)),"2" ((long)(to)) \
+	:"memory"); })
 
 /*
  * read_head() reads blocks 1-6 (not 0). Block 0 has already been

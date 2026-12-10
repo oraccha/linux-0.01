@@ -26,7 +26,7 @@ __asm__("movl %%eax,%%cr3"::"a" (0))
 #endif
 
 #define copy_page(from,to) \
-__asm__("cld ; rep ; movsl"::"S" (from),"D" (to),"c" (1024):"cx","di","si")
+({ long __fa0,__fa1,__fa2; __asm__ __volatile__("cld ; rep ; movsl":"=S" (__fa0),"=D" (__fa1),"=c" (__fa2):"0" ((long)(from)),"1" ((long)(to)),"2" ((long)(1024)):"memory"); })
 
 static unsigned short mem_map [ PAGING_PAGES ] = {0,};
 
@@ -38,21 +38,21 @@ unsigned long get_free_page(void)
 {
 register unsigned long __res asm("ax");
 
-__asm__("std ; repne ; scasw\n\t"
+({ long __fa0,__fa1; __asm__ __volatile__("std ; repne ; scasw\n\t"
 	"jne 1f\n\t"
 	"movw $1,2(%%edi)\n\t"
 	"sall $12,%%ecx\n\t"
 	"movl %%ecx,%%edx\n\t"
-	"addl %2,%%edx\n\t"
+	"addl %4,%%edx\n\t"
 	"movl $1024,%%ecx\n\t"
 	"leal 4092(%%edx),%%edi\n\t"
 	"rep ; stosl\n\t"
 	"movl %%edx,%%eax\n"
 	"1:"
 	:"=a" (__res)
-	:"0" (0),"i" (LOW_MEM),"c" (PAGING_PAGES),
-	"D" (mem_map+PAGING_PAGES-1)
-	:"di","cx","dx");
+	,"=c" (__fa0),"=D" (__fa1):"0" (0),"i" (LOW_MEM),"1" ((long)(PAGING_PAGES)),
+	"2" ((long)(mem_map+PAGING_PAGES-1))
+	:"dx","memory"); });
 return __res;
 }
 

@@ -5,10 +5,10 @@
 #include <linux/kernel.h>
 
 #define clear_block(addr) \
-__asm__("cld\n\t" \
+({ long __fa0,__fa1; __asm__ __volatile__("cld\n\t" \
 	"rep\n\t" \
 	"stosl" \
-	::"a" (0),"c" (BLOCK_SIZE/4),"D" ((long) (addr)):"cx","di")
+	:"=c" (__fa0),"=D" (__fa1):"a" (0),"0" ((long)(BLOCK_SIZE/4)),"1" ((long)((long) (addr))):"memory"); })
 
 #define set_bit(nr,addr) ({\
 register int res __asm__("ax"); \
@@ -22,7 +22,7 @@ res;})
 
 #define find_first_zero(addr) ({ \
 int __res; \
-__asm__("cld\n" \
+({ long __fa0; __asm__ __volatile__("cld\n" \
 	"1:\tlodsl\n\t" \
 	"notl %%eax\n\t" \
 	"bsfl %%eax,%%edx\n\t" \
@@ -33,7 +33,7 @@ __asm__("cld\n" \
 	"cmpl $8192,%%ecx\n\t" \
 	"jl 1b\n" \
 	"3:" \
-	:"=c" (__res):"c" (0),"S" (addr):"ax","dx","si"); \
+	:"=c" (__res),"=S" (__fa0):"c" (0),"1" ((long)(addr)):"ax","dx","memory"); }); \
 __res;})
 
 void free_block(int dev, int block)

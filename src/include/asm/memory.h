@@ -7,8 +7,8 @@
  */
 #define memcpy(dest,src,n) ({ \
 void * _res = dest; \
-__asm__ ("cld;rep;movsb" \
-	::"D" ((long)(_res)),"S" ((long)(src)),"c" ((long) (n)) \
-	:"di","si","cx"); \
+({ long __fa0,__fa1,__fa2; __asm__ __volatile__("cld;rep;movsb" \
+	:"=D" (__fa0),"=S" (__fa1),"=c" (__fa2):"0" ((long)((long)(_res))),"1" ((long)((long)(src))),"2" ((long)((long) (n))) \
+	:"memory"); }); \
 _res; \
 })
