@@ -9,7 +9,8 @@
 set -e
 cd "$(dirname "$0")"
 IMG=linux001-build
-OLD=https://mirror.cs.msu.ru/oldlinux.org/Linux.old
+# oldlinux.org's file archive, now hosted on GitHub (served from a nearby CDN)
+OLD=https://raw.githubusercontent.com/oldlinux-web/oldlinux-files/master
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 # fetch URL FILE SHA256: download once, refuse a file whose hash differs
 fetch() {

@@ -133,18 +133,19 @@ python3 tools-modern/qshot.py out/shot.png 10 'ls -l /bin
 
 ## Downloaded binaries
 
-`build.sh` fetches two period binaries from the oldlinux.org archive
-(mirror.cs.msu.ru) and checks their SHA-256 before use. They are not stored in
+`build.sh` fetches two period binaries from the oldlinux.org archive, which is
+now hosted on GitHub as
+[oldlinux-web/oldlinux-files](https://github.com/oldlinux-web/oldlinux-files),
+and checks their SHA-256 before use. They are not stored in
 this repository.
 
 | file | source | used for |
 |---|---|---|
-| `update.Z` | `Linux.old/Linux-0.01/binaries/sbin/update.Z` | `/bin/update` |
-| `rootimage-0.11-for-orig` | `Linux.old/images/rootimage-0.11-for-orig` | `/bin/sh` (bash 1.05) |
+| `update.Z` | `Linux-0.01/binaries/sbin/update.Z` | `/bin/update` |
+| `rootimage-0.11-for-orig` | `images/rootimage-0.11-for-orig` | `/bin/sh` (bash 1.05) |
 
 bash is GNU software under the GPL. If you redistribute a built `out/hd.img`,
-point to its source as well (`Linux.old/bin/old/bash/bash-1.05/` on the same
-archive).
+point to its source as well (`bin/old/bash/bash-1.05/` in the same archive).
 
 ## License
 
