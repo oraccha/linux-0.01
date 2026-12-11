@@ -9,6 +9,17 @@
 set -e
 cd "$(dirname "$0")"
 IMG=linux001-build
+OLD=https://mirror.cs.msu.ru/oldlinux.org/Linux.old
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+# fetch URL FILE SHA256: download once, refuse a file whose hash differs
+fetch() {
+	[ -f "$2" ] || curl -sfL -o "$2" "$1"
+	if [ "$(sha256 "$2")" != "$3" ]; then
+		echo "build.sh: $2: SHA-256 mismatch (from $1)" >&2
+		rm -f "$2"
+		exit 1
+	fi
+}
 run() { docker run --rm --platform linux/amd64 -v "$PWD":/work -w "/work/$1" "$IMG" sh -c "$2"; }
 
 if ! docker image inspect "$IMG" >/dev/null 2>&1; then
@@ -26,20 +37,17 @@ run userland "make"
 
 # the one surviving userland binary from the 0.01 release
 mkdir -p out/dl
-if [ ! -f out/dl/update ]; then
-	curl -sfL -o out/dl/update.Z \
-		https://mirror.cs.msu.ru/oldlinux.org/Linux.old/Linux-0.01/binaries/sbin/update.Z
-	run out/dl "uncompress -c update.Z > update"
-fi
+fetch $OLD/Linux-0.01/binaries/sbin/update.Z out/dl/update.Z \
+	f56f0fc5924caf3e8849e3133eb59da51e69b6c2401c38206220229ac83f8381
+[ -f out/dl/update ] || run out/dl "uncompress -c update.Z > update"
 
 # bash: the 0.01 bash.Z (bash 1.08) is not on any surviving mirror. The
 # oldest Linux bash binary left is bash 1.05 (no job control) on the
 # rootimage that goes with the original, unmodified 0.11 bootimage.
-if [ ! -f out/dl/bash ]; then
-	curl -sfL -o out/dl/rootimage-0.11 \
-		https://mirror.cs.msu.ru/oldlinux.org/Linux.old/images/rootimage-0.11-for-orig
+fetch $OLD/images/rootimage-0.11-for-orig out/dl/rootimage-0.11 \
+	7c7abe17390084f1c2c9476c12fb872ac475d6e158253a0435995976d34f59f2
+[ -f out/dl/bash ] ||
 	python3 -I tools-modern/minixget.py out/dl/rootimage-0.11 0 extract /bin/sh out/dl/bash
-fi
 
 cp src/Image out/floppy.img
 truncate -s 1474560 out/floppy.img

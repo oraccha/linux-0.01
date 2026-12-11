@@ -10,10 +10,15 @@ executables, the original 0.01 system calls, no ELF loader, no added syscalls.
 The first commit in git is the untouched 1991 tree; every change since is in
 the history.
 
-## Quick start (macOS, Apple Silicon is fine)
+![bash 1.05 running on Linux 0.01 in QEMU](docs/bash-session.png)
+
+## Quick start
+
+Needs Docker (for the 32-bit x86 toolchain) and QEMU. Tested on macOS with
+Apple Silicon; a Linux host with `qemu-system-i386` should work the same way.
 
 ```bash
-brew install qemu          # host emulator
+brew install qemu          # host emulator (macOS; use your package manager elsewhere)
 ./build.sh                 # kernel + userland + disk images (needs Docker)
 ./run.sh                   # boot; the console is the QEMU window
 ./run-term.sh              # same, console drawn in this terminal (curses)
@@ -59,8 +64,7 @@ bash# for i in 1 2 3; do echo n$i; done
   on `rootimage-0.11-for-orig` (oldlinux.org), the root disk for the original,
   unmodified 0.11 bootimage. `build.sh` downloads that image and extracts
   `/bin/sh` with `tools-modern/minixget.py`. It runs on 0.01 unchanged:
-  pipes, redirection, `for`, `&&`/`||`, line editing. Keys typed before the
-  first `bash#` prompt are lost.
+  pipes, redirection, `for`, `&&`/`||`, line editing.
 * `/bin/msh` is the small stand-in shell written for this port
   (`userland/sh.c`, builtins `cd exit sync help`). `ls cat echo mkdir rm sync`
   are likewise tiny programs over raw `int $0x80` syscalls, linked at address 0
@@ -116,7 +120,9 @@ Running under QEMU
 * `tools-modern/fixasm.py` — inline-asm constraint rewriter (`--barrier` mode too)
 * `tools-modern/mkminix.py` — MBR + Minix v1 filesystem builder, no mount needed
 * `tools-modern/mkaout.py` — flat binary → 0.01 ZMAGIC a.out
+* `tools-modern/minixget.py` — read-only Minix v1 lister/extractor
 * `tools-modern/qshot.py` — headless boot, type keys, save a PNG of the screen
+* `tools-modern/qtype.py` — type into a guest started by `run-term.sh`
 
 ```bash
 python3 tools-modern/qshot.py out/shot.png 10 'ls -l /bin
@@ -124,3 +130,32 @@ python3 tools-modern/qshot.py out/shot.png 10 'ls -l /bin
   -drive file=out/hd.img,if=none,id=hd0,format=raw \
   -device ide-hd,drive=hd0,bus=ide.0,cyls=20,heads=16,secs=63 -boot a
 ```
+
+## Downloaded binaries
+
+`build.sh` fetches two period binaries from the oldlinux.org archive
+(mirror.cs.msu.ru) and checks their SHA-256 before use. They are not stored in
+this repository.
+
+| file | source | used for |
+|---|---|---|
+| `update.Z` | `Linux.old/Linux-0.01/binaries/sbin/update.Z` | `/bin/update` |
+| `rootimage-0.11-for-orig` | `Linux.old/images/rootimage-0.11-for-orig` | `/bin/sh` (bash 1.05) |
+
+bash is GNU software under the GPL. If you redistribute a built `out/hd.img`,
+point to its source as well (`Linux.old/bin/old/bash/bash-1.05/` on the same
+archive).
+
+## License
+
+* `src/` — Linux 0.01, (C) 1991 Linus Torvalds, together with the porting
+  changes made here. It stays under the original 0.01 terms from
+  [RELNOTES-0.01](https://www.kernel.org/pub/linux/kernel/Historic/old-versions/RELNOTES-0.01):
+  redistribution is allowed if the full source is freely available, the
+  copyright notices are kept intact, and no fee is charged. (Linux moved to
+  the GPL v2 with 0.12; that change does not apply to the 0.01 sources.)
+* Everything else (build scripts, `tools-modern/`, `userland/`, docs) is under
+  the [MIT No Attribution](LICENSE) license.
+
+This port was developed with the help of Claude Code (an AI coding assistant);
+commits carry a `Co-Authored-By` line to show where.
