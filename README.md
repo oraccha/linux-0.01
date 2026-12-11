@@ -65,10 +65,9 @@ bash# for i in 1 2 3; do echo n$i; done
   unmodified 0.11 bootimage. `build.sh` downloads that image and extracts
   `/bin/sh` with `tools-modern/minixget.py`. It runs on 0.01 unchanged:
   pipes, redirection, `for`, `&&`/`||`, line editing.
-* `/bin/msh` is the small stand-in shell written for this port
-  (`userland/sh.c`, builtins `cd exit sync help`). `ls cat echo mkdir rm sync`
-  are likewise tiny programs over raw `int $0x80` syscalls, linked at address 0
-  and wrapped into ZMAGIC a.out by `tools-modern/mkaout.py`.
+* `ls cat echo mkdir rm sync` are tiny programs written for this port over
+  raw `int $0x80` syscalls, linked at address 0 and wrapped into ZMAGIC a.out
+  by `tools-modern/mkaout.py`.
 * New directories come out `rw-r--r--`: that is 0.01's own `umask` of 0133
   in `INIT_TASK`, not a porting bug.
 

@@ -4,7 +4,7 @@ CC	=gcc
 CFLAGS	=-m32 -march=i386 -Os -ffreestanding -fno-builtin -fno-pic -fno-pie \
 	 -fno-stack-protector -fno-asynchronous-unwind-tables -fcf-protection=none -Wall
 LDFLAGS	=-m elf_i386 -N -T user.ld -nostdlib
-PROGS	=sh ls cat echo mkdir rm sync
+PROGS	=ls cat echo mkdir rm sync
 
 all: $(addprefix bin/,$(PROGS))
 
