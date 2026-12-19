@@ -4,6 +4,39 @@
 #include <linux/sched.h>
 #include <linux/kernel.h>
 
+#ifdef __wasm__
+/* wasm: the bit-string instructions, in C (bit nr of a byte string) */
+#define clear_block(addr) memset((void *) (addr),0,BLOCK_SIZE)
+
+static inline int set_bit(int nr, char * addr)
+{
+	unsigned char * p = (unsigned char *) addr + (nr >> 3);
+	int old = (*p >> (nr & 7)) & 1;
+
+	*p |= 1 << (nr & 7);
+	return old;
+}
+
+static inline int clear_bit(int nr, char * addr)
+{
+	unsigned char * p = (unsigned char *) addr + (nr >> 3);
+	int old = (*p >> (nr & 7)) & 1;
+
+	*p &= ~(1 << (nr & 7));
+	return !old;
+}
+
+static inline int find_first_zero(char * addr)
+{
+	unsigned long * p = (unsigned long *) addr;
+	int i;
+
+	for (i = 0 ; i < 8192 ; i += 32, p++)
+		if (~*p)
+			return i + __builtin_ctz(~*p);
+	return 8192;
+}
+#else
 #define clear_block(addr) \
 ({ long __fa0,__fa1; __asm__ __volatile__("cld\n\t" \
 	"rep\n\t" \
@@ -35,6 +68,7 @@ int __res; \
 	"3:" \
 	:"=c" (__res),"=S" (__fa0):"c" (0),"1" ((long)(addr)):"ax","dx","memory"); }); \
 __res;})
+#endif
 
 void free_block(int dev, int block)
 {

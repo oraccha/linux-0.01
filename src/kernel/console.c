@@ -66,6 +66,50 @@ static inline void set_origin(void)
 	sti();
 }
 
+#ifdef __wasm__
+/* wasm: the rep movs/stos of the screen code, in C */
+extern void * memmove(void * dest,const void * src, int n);
+
+static void fillw(unsigned long addr, long count, unsigned short v)
+{
+	unsigned short * p = (unsigned short *) addr;
+
+	while (count-- > 0)
+		*p++ = v;
+}
+
+static void scrup(void)
+{
+	if (!top && bottom==lines) {
+		origin += columns<<1;
+		pos += columns<<1;
+		scr_end += columns<<1;
+		if (scr_end>SCREEN_END) {
+			memmove((void *) SCREEN_START,(void *) origin,
+				(lines-1)*columns*2);
+			fillw(SCREEN_START+(lines-1)*columns*2,columns,0x0720);
+			scr_end -= origin-SCREEN_START;
+			pos -= origin-SCREEN_START;
+			origin = SCREEN_START;
+		} else
+			fillw(scr_end-(columns<<1),columns,0x0720);
+		set_origin();
+	} else {
+		memmove((void *) (origin+(columns<<1)*top),
+			(void *) (origin+(columns<<1)*(top+1)),
+			(bottom-top-1)*columns*2);
+		fillw(origin+(columns<<1)*(bottom-1),columns,0x0720);
+	}
+}
+
+static void scrdown(void)
+{
+	memmove((void *) (origin+(columns<<1)*(top+1)),
+		(void *) (origin+(columns<<1)*top),
+		(bottom-top-1)*columns*2);
+	fillw(origin+(columns<<1)*top,columns,0x0720);
+}
+#else
 static void scrup(void)
 {
 	if (!top && bottom==lines) {
@@ -128,6 +172,7 @@ static void scrdown(void)
 		"3" ((long)(origin+(columns<<1)*(bottom-1)-4))
 		:"memory"); });
 }
+#endif
 
 static void lf(void)
 {
@@ -166,8 +211,12 @@ static void del(void)
 
 static void csi_J(int par)
 {
+#ifdef __wasm__
+	long count, start;
+#else
 	long count __asm__("cx");
 	long start __asm__("di");
+#endif
 
 	switch (par) {
 		case 0:	/* erase from cursor to end of display */
@@ -185,18 +234,26 @@ static void csi_J(int par)
 		default:
 			return;
 	}
+#ifdef __wasm__
+	fillw(start,count,0x0720);
+#else
 	({ long __fa0,__fa1; __asm__ __volatile__("cld\n\t"
 		"rep\n\t"
 		"stosw\n\t"
 		:"=c" (__fa0),"=D" (__fa1):"0" ((long)(count)),
 		"1" ((long)(start)),"a" (0x0720)
 		:"memory"); });
+#endif
 }
 
 static void csi_K(int par)
 {
+#ifdef __wasm__
+	long count, start;
+#else
 	long count __asm__("cx");
 	long start __asm__("di");
+#endif
 
 	switch (par) {
 		case 0:	/* erase from cursor to end of line */
@@ -216,12 +273,16 @@ static void csi_K(int par)
 		default:
 			return;
 	}
+#ifdef __wasm__
+	fillw(start,count,0x0720);
+#else
 	({ long __fa0,__fa1; __asm__ __volatile__("cld\n\t"
 		"rep\n\t"
 		"stosw\n\t"
 		:"=c" (__fa0),"=D" (__fa1):"0" ((long)(count)),
 		"1" ((long)(start)),"a" (0x0720)
 		:"memory"); });
+#endif
 }
 
 void csi_m(void)
@@ -388,10 +449,15 @@ void con_write(struct tty_struct * tty)
 						pos -= columns<<1;
 						lf();
 					}
+#ifdef __wasm__
+					*(unsigned short *)pos =
+						(attr<<8) | (unsigned char) c;
+#else
 					({ long __fa0; __asm__ __volatile__("movb _attr,%%ah\n\t"
 						"movw %%ax,%2\n\t"
 						:"=a" (__fa0):"0" ((long)(c)),"m" (*(short *)pos)
 						:"memory"); });
+#endif
 					pos += 2;
 					x++;
 				} else if (c==27)

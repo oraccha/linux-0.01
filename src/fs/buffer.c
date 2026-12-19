@@ -19,8 +19,14 @@
 #error "Bad BUFFER_END value"
 #endif
 
+#ifdef __wasm__
+/* wasm: the linker's end of static data and stack */
+extern int __heap_base;
+struct buffer_head * start_buffer = (struct buffer_head *) &__heap_base;
+#else
 extern int end;
 struct buffer_head * start_buffer = (struct buffer_head *) &end;
+#endif
 struct buffer_head * hash_table[NR_HASH];
 static struct buffer_head * free_list;
 static struct task_struct * buffer_wait = NULL;

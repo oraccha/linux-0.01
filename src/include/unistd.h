@@ -125,6 +125,29 @@
 #define __NR_getpgrp	65
 #define __NR_setsid	66
 
+#ifdef __wasm__
+/*
+ * wasm: no int $0x80 from kernel code. The kernel threads (task 0 and
+ * init before its exec) call the system call table directly.
+ */
+extern long wasm_ksyscall(long nr, long a, long b, long c);
+#define _wasm_syscall(type,name,a,b,c) \
+{ \
+long __res = wasm_ksyscall(__NR_##name,(long)(a),(long)(b),(long)(c)); \
+if (__res >= 0) \
+	return (type) __res; \
+errno = -__res; \
+return -1; \
+}
+#define _syscall0(type,name) \
+type name(void) _wasm_syscall(type,name,0,0,0)
+#define _syscall1(type,name,atype,a) \
+type name(atype a) _wasm_syscall(type,name,a,0,0)
+#define _syscall2(type,name,atype,a,btype,b) \
+type name(atype a,btype b) _wasm_syscall(type,name,a,b,0)
+#define _syscall3(type,name,atype,a,btype,b,ctype,c) \
+type name(atype a,btype b,ctype c) _wasm_syscall(type,name,a,b,c)
+#else
 #define _syscall0(type,name) \
 type name(void) \
 { \
@@ -175,6 +198,7 @@ if (__res<0) \
 	errno=-__res , __res = -1; \
 return __res;\
 }
+#endif /* __wasm__ */
 
 #endif /* __LIBRARY__ */
 

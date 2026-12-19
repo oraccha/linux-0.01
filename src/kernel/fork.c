@@ -58,10 +58,21 @@ int copy_mem(int nr,struct task_struct * p)
  * information (task[nr]) and sets up the necessary registers. It
  * also copies the data segment in it's entirety.
  */
+#ifdef __wasm__
+/*
+ * wasm: the user registers live in current->tss all the time (the x86
+ * emulator runs on them), so "*p = *current" below already copies them.
+ * The child starts in wasm_ret_from_fork(), which returns to user mode.
+ */
+extern void wasm_ret_from_fork(void);
+
+int copy_process(int nr)
+#else
 int copy_process(int nr,long ebp,long edi,long esi,long gs,long none,
 		long ebx,long ecx,long edx,
 		long fs,long es,long ds,
 		long eip,long cs,long eflags,long esp,long ss)
+#endif
 {
 	struct task_struct *p;
 	int i;
@@ -84,6 +95,10 @@ int copy_process(int nr,long ebp,long edi,long esi,long gs,long none,
 	p->tss.back_link = 0;
 	p->tss.esp0 = PAGE_SIZE + (long) p;
 	p->tss.ss0 = 0x10;
+#ifdef __wasm__
+	p->tss.eax = 0;
+	p->wasm_entry = (long) wasm_ret_from_fork;
+#else
 	p->tss.eip = eip;
 	p->tss.eflags = eflags;
 	p->tss.eax = 0;
@@ -100,10 +115,13 @@ int copy_process(int nr,long ebp,long edi,long esi,long gs,long none,
 	p->tss.ds = ds & 0xffff;
 	p->tss.fs = fs & 0xffff;
 	p->tss.gs = gs & 0xffff;
+#endif
 	p->tss.ldt = _LDT(nr);
 	p->tss.trace_bitmap = 0x80000000;
+#ifndef __wasm__
 	if (last_task_used_math == current)
 		__asm__("fnsave %0"::"m" (p->tss.i387));
+#endif
 	if (copy_mem(nr,p)) {
 		free_page((long) p);
 		return -EAGAIN;

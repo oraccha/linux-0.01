@@ -102,6 +102,12 @@ struct task_struct {
 	struct desc_struct ldt[3];
 /* tss for this task */
 	struct tss_struct tss;
+#ifdef __wasm__
+/* wasm: 1 while get_fs_*() take kernel addresses (init before its exec) */
+	long kfs;
+/* wasm: where a new task starts when first switched to (0 once started) */
+	long wasm_entry;
+#endif
 };
 
 /*
@@ -151,6 +157,58 @@ extern void wake_up(struct task_struct ** p);
 #define FIRST_LDT_ENTRY (FIRST_TSS_ENTRY+1)
 #define _TSS(n) ((((unsigned long) n)<<4)+(FIRST_TSS_ENTRY<<3))
 #define _LDT(n) ((((unsigned long) n)<<4)+(FIRST_LDT_ENTRY<<3))
+#ifdef __wasm__
+/*
+ * wasm: the task-switch, descriptor and segment-limit instructions are
+ * done in C. A task switch hands control to another JS-promise-backed
+ * stack (wasm/arch.c); the descriptors are kept in the same format so
+ * that fork/exec/exit still find the user segment base and limit there.
+ */
+#define ltr(n) do { } while (0)
+#define lldt(n) do { } while (0)
+extern int wasm_task_nr(void);
+#define str(n) ((n) = wasm_task_nr())
+extern void wasm_switch_to(struct task_struct * next);
+#define switch_to(n) wasm_switch_to(task[n])
+
+#define PAGE_ALIGN(n) (((n)+0xfff)&0xfffff000)
+
+static inline void _set_base(char * addr, unsigned long base)
+{
+	*(unsigned short *) (addr+2) = base;
+	addr[4] = base >> 16;
+	addr[7] = base >> 24;
+}
+
+static inline void _set_limit(char * addr, unsigned long limit)
+{
+	*(unsigned short *) addr = limit;
+	addr[6] = (addr[6] & 0xf0) | ((limit >> 16) & 0x0f);
+}
+
+#define set_base(ldt,base) _set_base( ((char *)&(ldt)) , base )
+#define set_limit(ldt,limit) _set_limit( ((char *)&(ldt)) , (limit-1)>>12 )
+
+static inline unsigned long _get_base(char * addr)
+{
+	return *(unsigned short *) (addr+2) |
+		((unsigned long) (unsigned char) addr[4] << 16) |
+		((unsigned long) (unsigned char) addr[7] << 24);
+}
+
+#define get_base(ldt) _get_base( ((char *)&(ldt)) )
+
+/* lsl on an LDT selector of the current task, plus one */
+static inline unsigned long get_limit(unsigned long segment)
+{
+	struct desc_struct * d = &current->ldt[(segment >> 3) & 3];
+	unsigned long limit = (d->b & 0xf0000) | (d->a & 0xffff);
+
+	if (d->b & 0x800000)
+		limit = (limit << 12) | 0xfff;
+	return limit + 1;
+}
+#else
 #define ltr(n) __asm__("ltr %%ax"::"a" (_TSS(n)))
 #define lldt(n) __asm__("lldt %%ax"::"a" (_LDT(n)))
 #define str(n) \
@@ -228,5 +286,6 @@ __base;})
 unsigned long __limit; \
 __asm__("lsll %1,%0\n\tincl %0":"=r" (__limit):"r" (segment)); \
 __limit;})
+#endif /* __wasm__ */
 
 #endif

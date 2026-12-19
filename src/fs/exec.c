@@ -18,6 +18,11 @@ extern int sys_close(int fd);
  */
 #define MAX_ARG_PAGES 32
 
+#ifdef __wasm__
+/* wasm: copy a block into user space (es = 0x17), whatever fs is */
+extern void wasm_copy_to_user(unsigned long to, const char * from, int n);
+#define cp_block(from,to) wasm_copy_to_user((to),(from),BLOCK_SIZE)
+#else
 #define cp_block(from,to) \
 ({ long __fa0,__fa1,__fa2; __asm__ __volatile__("pushl $0x10\n\t" \
 	"pushl $0x17\n\t" \
@@ -28,6 +33,7 @@ extern int sys_close(int fd);
 	"pop %%es" \
 	:"=c" (__fa0),"=S" (__fa1),"=D" (__fa2):"0" ((long)(BLOCK_SIZE/4)),"1" ((long)(from)),"2" ((long)(to)) \
 	:"memory"); })
+#endif
 
 /*
  * read_head() reads blocks 1-6 (not 0). Block 0 has already been
@@ -206,7 +212,11 @@ static unsigned long change_ldt(unsigned long text_size,unsigned long * page)
 	set_base(current->ldt[2],data_base);
 	set_limit(current->ldt[2],data_limit);
 /* make sure fs points to the NEW data segment */
+#ifdef __wasm__
+	current->kfs = 0;
+#else
 	__asm__("pushl $0x17\n\tpop %%fs"::);
+#endif
 	data_base += data_limit;
 	for (i=MAX_ARG_PAGES-1 ; i>=0 ; i--) {
 		data_base -= PAGE_SIZE;

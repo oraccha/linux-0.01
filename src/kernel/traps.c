@@ -12,6 +12,12 @@
 #include <asm/system.h>
 #include <asm/segment.h>
 
+#ifdef __wasm__
+/* wasm: user code and data share one segment; read through it */
+#define get_seg_byte(seg,addr) ((char) get_fs_byte((char *) (addr)))
+#define get_seg_long(seg,addr) get_fs_long((unsigned long *) (addr))
+#define _fs() (current->kfs ? 0x10 : 0x17)
+#else
 #define get_seg_byte(seg,addr) ({ \
 register char __res; \
 __asm__("push %%fs;mov %%ax,%%fs;movb %%fs:%2,%%al;pop %%fs" \
@@ -28,6 +34,7 @@ __res;})
 register unsigned short __res; \
 __asm__("mov %%fs,%%ax":"=a" (__res):); \
 __res;})
+#endif
 
 int do_exit(long code);
 
@@ -97,7 +104,11 @@ void do_int3(long * esp, long error_code,
 {
 	int tr;
 
+#ifdef __wasm__
+	str(tr);
+#else
 	__asm__("str %%ax":"=a" (tr):"0" (0));
+#endif
 	printk("eax\t\tebx\t\tecx\t\tedx\n\r%8x\t%8x\t%8x\t%8x\n\r",
 		eax,ebx,ecx,edx);
 	printk("esi\t\tedi\t\tebp\t\tesp\n\r%8x\t%8x\t%8x\t%8x\n\r",

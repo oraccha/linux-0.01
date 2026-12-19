@@ -52,18 +52,31 @@ static int permission(struct m_inode * inode,int mask)
  */
 static int match(int len,const char * name,struct dir_entry * de)
 {
+#ifdef __wasm__
+	int same = 1, i;
+#else
 	register int same __asm__("ax");
+#endif
 
 	if (!de || !de->inode || len > NAME_LEN)
 		return 0;
 	if (len < NAME_LEN && de->name[len])
 		return 0;
+#ifdef __wasm__
+	/* name is in user space (fs), de->name in the kernel */
+	for (i = 0 ; i < len ; i++)
+		if (get_fs_byte(name+i) != (unsigned char) de->name[i]) {
+			same = 0;
+			break;
+		}
+#else
 	({ long __fa0,__fa1,__fa2; __asm__ __volatile__("cld\n\t"
 		"fs ; repe ; cmpsb\n\t"
 		"setz %%al"
 		:"=a" (same)
 		,"=S" (__fa0),"=D" (__fa1),"=c" (__fa2):"0" (0),"1" ((long)((long) name)),"2" ((long)((long) de->name)),"3" ((long)(len))
 		:"memory"); });
+#endif
 	return same;
 }
 

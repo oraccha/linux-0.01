@@ -7,8 +7,13 @@
 
 int do_exit(long code);
 
+#ifdef __wasm__
+/* wasm: the x86 emulator flushes its TLB each time it is entered */
+#define invalidate() do { } while (0)
+#else
 #define invalidate() \
 __asm__("movl %%eax,%%cr3"::"a" (0))
+#endif
 
 #if (BUFFER_END < 0x100000)
 #define LOW_MEM 0x100000
@@ -25,8 +30,14 @@ __asm__("movl %%eax,%%cr3"::"a" (0))
 #error "Won't work"
 #endif
 
+#ifdef __wasm__
+#define copy_page(from,to) memcpy((void *)(to),(void *)(from),4096)
+extern void * memcpy(void * dest,const void * src, int n);
+extern void * memset(void * s,char c,int count);
+#else
 #define copy_page(from,to) \
 ({ long __fa0,__fa1,__fa2; __asm__ __volatile__("cld ; rep ; movsl":"=S" (__fa0),"=D" (__fa1),"=c" (__fa2):"0" ((long)(from)),"1" ((long)(to)),"2" ((long)(1024)):"memory"); })
+#endif
 
 static unsigned short mem_map [ PAGING_PAGES ] = {0,};
 
@@ -36,6 +47,19 @@ static unsigned short mem_map [ PAGING_PAGES ] = {0,};
  */
 unsigned long get_free_page(void)
 {
+#ifdef __wasm__
+/* the same search as the assembly: from the top of mem_map down */
+	int i;
+
+	for (i = PAGING_PAGES-1 ; i >= 0 ; i--)
+		if (!mem_map[i]) {
+			unsigned long page = LOW_MEM + ((unsigned long) i << 12);
+			mem_map[i] = 1;
+			memset((void *) page, 0, 4096);
+			return page;
+		}
+	return 0;
+#else
 register unsigned long __res asm("ax");
 
 ({ long __fa0,__fa1; __asm__ __volatile__("std ; repne ; scasw\n\t"
@@ -54,6 +78,7 @@ register unsigned long __res asm("ax");
 	"2" ((long)(mem_map+PAGING_PAGES-1))
 	:"dx","memory"); });
 return __res;
+#endif
 }
 
 /*

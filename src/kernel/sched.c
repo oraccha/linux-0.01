@@ -7,7 +7,9 @@
 #include <linux/sched.h>
 #include <linux/kernel.h>
 #include <signal.h>
+#ifndef __wasm__	/* wasm: the table is in wasm/syscalls.c */
 #include <linux/sys.h>
+#endif
 #include <asm/system.h>
 #include <asm/io.h>
 #include <asm/segment.h>
@@ -44,6 +46,7 @@ struct {
  */
 void math_state_restore()
 {
+#ifndef __wasm__	/* wasm: no FPU state to switch */
 	if (last_task_used_math)
 		__asm__("fnsave %0"::"m" (last_task_used_math->tss.i387));
 	if (current->used_math)
@@ -53,6 +56,7 @@ void math_state_restore()
 		current->used_math=1;
 	}
 	last_task_used_math=current;
+#endif
 }
 
 /*

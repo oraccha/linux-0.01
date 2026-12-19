@@ -65,11 +65,17 @@ static void rw_abs_hd(int rw,unsigned int nr,unsigned int sec,unsigned int head,
 	unsigned int cyl,struct buffer_head * bh);
 void hd_init(void);
 
+#ifdef __wasm__
+/* wasm: the controller is not emulated (see rw_abs_hd below) */
+#define port_read(port,buf,nr) do { } while (0)
+#define port_write(port,buf,nr) do { } while (0)
+#else
 #define port_read(port,buf,nr) \
 ({ long __fa0,__fa1; __asm__ __volatile__("cld;rep;insw":"=D" (__fa0),"=c" (__fa1):"d" (port),"0" ((long)(buf)),"1" ((long)(nr)):"memory"); })
 
 #define port_write(port,buf,nr) \
 ({ long __fa0,__fa1; __asm__ __volatile__("cld;rep;outsw":"=S" (__fa0),"=c" (__fa1):"d" (port),"0" ((long)(buf)),"1" ((long)(nr)):"memory"); })
+#endif
 
 extern void hd_interrupt(void);
 
@@ -109,10 +115,17 @@ void rw_hd(int rw, struct buffer_head * bh)
 		return;
 	block += hd[dev].start_sect;
 	dev /= 5;
+#ifdef __wasm__
+	sec = block % hd_info[dev].sect;
+	block /= hd_info[dev].sect;
+	head = block % hd_info[dev].head;
+	cyl = block / hd_info[dev].head;
+#else
 	__asm__("divl %4":"=a" (block),"=d" (sec):"0" (block),"1" (0),
 		"r" (hd_info[dev].sect));
 	__asm__("divl %4":"=a" (cyl),"=d" (head):"0" (block),"1" (0),
 		"r" (hd_info[dev].head));
+#endif
 	rw_abs_hd(rw,dev,sec+1,head,cyl,bh);
 }
 
@@ -178,7 +191,11 @@ static void hd_out(unsigned int drive,unsigned int nsect,unsigned int sect,
 		unsigned int head,unsigned int cyl,unsigned int cmd,
 		void (*intr_addr)(void))
 {
+#ifdef __wasm__
+	int port;
+#else
 	register int port asm("dx");
+#endif
 
 	if (drive>1 || head>15)
 		panic("Trying to write bad sector");
@@ -372,6 +389,33 @@ static void add_request(struct hd_request * req)
 	sti();
 }
 
+#ifdef __wasm__
+/*
+ * wasm: the disk image is in the JS host, which reads or writes the two
+ * sectors of a block at once. The request finishes before we return,
+ * as if its interrupt had come at once, so nobody sleeps on the buffer.
+ */
+extern int wasm_disk_rw(int write, unsigned long sector, char * buf, int n);
+
+void rw_abs_hd(int rw,unsigned int nr,unsigned int sec,unsigned int head,
+	unsigned int cyl,struct buffer_head * bh)
+{
+	unsigned long sector;
+
+	if (rw!=READ && rw!=WRITE)
+		panic("Bad hd command, must be R/W");
+	lock_buffer(bh);
+	sector = (cyl*hd_info[nr].head + head)*hd_info[nr].sect + sec-1;
+	if (wasm_disk_rw(rw==WRITE,sector,bh->b_data,2*512)) {
+		printk("hd: I/O error at sector %d\n\r",sector);
+		bh->b_uptodate = 0;
+	} else {
+		bh->b_uptodate = 1;
+		bh->b_dirt = 0;
+	}
+	unlock_buffer(bh);
+}
+#else
 void rw_abs_hd(int rw,unsigned int nr,unsigned int sec,unsigned int head,
 	unsigned int cyl,struct buffer_head * bh)
 {
@@ -400,6 +444,7 @@ repeat:
 	add_request(req);
 	wait_on_buffer(bh);
 }
+#endif
 
 void hd_init(void)
 {

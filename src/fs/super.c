@@ -6,10 +6,16 @@
 #include <linux/kernel.h>
 
 /* set_bit uses setb, as gas doesn't recognize setc */
+#ifdef __wasm__
+/* (it only tests the bit, despite the name) */
+#define set_bit(bitnr,addr) \
+(((unsigned char *) (addr))[(bitnr)>>3] >> ((bitnr)&7) & 1)
+#else
 #define set_bit(bitnr,addr) ({ \
 register int __res __asm__("ax"); \
 __asm__("bt %2,%3;setb %%al":"=a" (__res):"a" (0),"r" (bitnr),"m" (*(addr))); \
 __res; })
+#endif
 
 struct super_block super_block[NR_SUPER];
 

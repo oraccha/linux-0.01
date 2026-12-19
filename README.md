@@ -114,6 +114,50 @@ Running under QEMU
   the original maps are kept in a comment in `kernel/keyboard.s`.
 * `QEMU_HD` disk type added to `config.h` (original `LINUS_HD`/`LASU_HD` kept).
 
+## Running in WebAssembly (experimental)
+
+`wasm/` runs the same kernel in a browser, the way
+[unkernel](https://github.com/pithings/unkernel) runs Linux 7: the kernel's C
+source is compiled to wasm32 as it is, and only the user programs are
+emulated, on a small i386 interpreter. The 1991 bash binary runs unmodified.
+
+**Live demo: <https://oraccha.github.io/linux-0.01/>** (needs JSPI: Chrome or
+Edge 137 or later).
+
+```bash
+./build.sh                 # once, for out/hd.img
+wasm/build.sh              # wasm/linux.wasm (needs clang with wasm32, and wasm-ld)
+python3 wasm/serve.py      # then open http://localhost:8380/wasm/ (Chrome: needs JSPI)
+node wasm/run.mjs          # or the same in a terminal (Node 25+); Ctrl-] quits
+wasm/pages.sh              # the GitHub Pages site, in wasm/site/ (disk gzipped)
+```
+
+What replaces the assembly (head.s, system_call.s, asm.s, keyboard.s, page.s)
+is in `wasm/`; the kernel changes are under `#ifdef __wasm__`, so the i386
+build is untouched (its `src/Image` is byte for byte the same).
+
+* **Memory.** Physical memory is the wasm linear memory. The page directory
+  and page tables are at address 0 as head.s put them, and the 80x25 text
+  screen is at 0xb8000, which the page draws (the CRTC origin and cursor
+  registers go to the JS host through `outb`).
+* **User mode.** `wasm/x86.c` interprets 32-bit user code in the task's LDT
+  segment, translating addresses through the kernel's own page tables, so
+  demand paging and copy on write are done by `mm/memory.c`. It returns to
+  the kernel on `int $0x80`, a fault (the faulting instruction is undone and
+  run again), or the end of a time slice. The user registers live in the
+  task's TSS; fork copies them with the rest of `task_struct`.
+* **Task switching.** Each task has its own wasm call stack, suspended and
+  resumed by the host with JSPI; the C stack in linear memory is the top of
+  the task's page, its kernel stack on the 386. `main()` cannot fork from
+  kernel mode (a wasm stack cannot be copied), so `init()` and its two
+  children start as kernel threads that become user programs at `execve`.
+* **Devices.** The hard disk is read and written synchronously by the host
+  (`rw_abs_hd`). The timer and the keyboard are polled between time slices
+  and in task 0's idle loop. There is no FPU.
+
+The disk image is loaded into memory; changes are lost when the page is
+reloaded (`run.mjs --save` writes them back).
+
 ## Tools
 
 * `tools-modern/fixasm.py` — inline-asm constraint rewriter (`--barrier` mode too)

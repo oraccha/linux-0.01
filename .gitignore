@@ -11,3 +11,6 @@ __pycache__/
 userland/bin/
 userland/*.elf
 userland/*.flat
+wasm/linux.wasm
+wasm/build/
+wasm/site/

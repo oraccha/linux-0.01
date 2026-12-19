@@ -61,6 +61,18 @@ inb_p(0x71); \
 
 #define BCD_TO_BIN(val) ((val)=((val)&15) + ((val)>>4)*10)
 
+#ifdef __wasm__
+extern long wasm_unix_time(void);
+extern int kernel_thread(void (*fn)(void));
+extern void wasm_idle(void);
+extern int sys_pause(void);
+
+/* wasm: no CMOS clock; the host gives the time of day */
+static void time_init(void)
+{
+	startup_time = wasm_unix_time();
+}
+#else
 static void time_init(void)
 {
 	struct tm time;
@@ -81,6 +93,7 @@ static void time_init(void)
 	BCD_TO_BIN(time.tm_year);
 	startup_time = kernel_mktime(&time);
 }
+#endif
 
 void main(void)		/* This really IS void, no error here. */
 {			/* The startup routine assumes (well, ...) this */
@@ -95,10 +108,25 @@ void main(void)		/* This really IS void, no error here. */
 	buffer_init();
 	hd_init();
 	sti();
+#ifdef __wasm__
+/*
+ * wasm: main() cannot drop to user mode and fork, as there is no way to
+ * copy a wasm call stack. init() starts as a kernel thread of its own
+ * instead, and task 0 is the idle loop: pause() schedules, and when
+ * nothing else can run, wasm_idle() waits for the next interrupt.
+ */
+	current->kfs = 1;
+	kernel_thread(init);
+	for(;;) {
+		sys_pause();
+		wasm_idle();
+	}
+#else
 	move_to_user_mode();
 	if (!fork()) {		/* we count on this going ok */
 		init();
 	}
+#endif
 /*
  *   NOTE!!   For any other task 'pause()' would mean we have to get a
  * signal to awaken, but task0 is the sole exception (see 'schedule()')
@@ -123,19 +151,48 @@ static int printf(const char *fmt, ...)
 static char * argv[] = { "-",NULL };
 static char * envp[] = { "HOME=/usr/root", NULL };
 
+#ifdef __wasm__
+/*
+ * wasm: what the two fork() children of init() do, as kernel threads
+ * (see main()). The code is the same; it just starts in a function.
+ */
+static void start_update(void)
+{
+	_exit(execve("/bin/update",NULL,NULL));
+}
+
+static void start_shell(void)
+{
+	close(0);close(1);close(2);
+	setsid();
+	(void) open("/dev/tty0",O_RDWR,0);
+	(void) dup(0);
+	(void) dup(0);
+	_exit(execve("/bin/sh",argv,envp));
+}
+#endif
+
 void init(void)
 {
 	int i,j;
 
 	setup();
+#ifdef __wasm__
+	kernel_thread(start_update);
+#else
 	if (!fork())
 		_exit(execve("/bin/update",NULL,NULL));
+#endif
 	(void) open("/dev/tty0",O_RDWR,0);
 	(void) dup(0);
 	(void) dup(0);
 	printf("%d buffers = %d bytes buffer space\n\r",NR_BUFFERS,
 		NR_BUFFERS*BLOCK_SIZE);
 	printf(" Ok.\n\r");
+#ifdef __wasm__
+	if ((i=kernel_thread(start_shell))<0)
+		printf("Fork failed in init\r\n");
+#else
 	if ((i=fork())<0)
 		printf("Fork failed in init\r\n");
 	else if (!i) {
@@ -146,6 +203,7 @@ void init(void)
 		(void) dup(0);
 		_exit(execve("/bin/sh",argv,envp));
 	}
+#endif
 	j=wait(&i);
 	printf("child %d died with code %04x\n",j,i);
 	sync();
