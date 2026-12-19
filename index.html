@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux 0.01 on WebAssembly</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #1a1a1a; color: #ccc; font: 13px/1.4 ui-sans-serif, system-ui, sans-serif; }
+  header { padding: 10px 16px; display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0; color: #fff; font-weight: 600; }
+  header span { color: #8a8a8a; font-size: 12px; }
+  #status { margin-left: auto; }
+  main { display: flex; justify-content: center; padding: 8px 16px 24px; }
+  /* the VGA text screen: 80x25 cells */
+  #screen { margin: 0; padding: 12px 14px; background: #000; color: #aaa; border-radius: 6px;
+    font: 16px/1.15 "Menlo", "DejaVu Sans Mono", ui-monospace, monospace; white-space: pre;
+    box-shadow: 0 0 0 1px #333; cursor: text; outline: none; }
+  #screen .cur { animation: blink 1s steps(1) infinite; }
+  body:not(.focused) #screen .cur { animation: none; }
+  @keyframes blink { 50% { background: transparent !important; color: inherit !important; } }
+  #kbd { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; }
+  footer { text-align: center; color: #777; font-size: 12px; padding-bottom: 16px; }
+  footer kbd { font: inherit; color: #aaa; }
+  footer { line-height: 1.7; }
+  footer a { color: #8ab4f8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Linux 0.01 on WebAssembly</h1>
+  <span>kernel: the 1991 C source compiled to wasm32 · user programs: i386 interpreter</span>
+  <span id="status">loading…</span>
+</header>
+<main><pre id="screen"></pre></main>
+<footer>The disk is in memory: changes are lost on reload. <kbd>Ctrl-C</kbd> interrupts, <kbd>Ctrl-D</kbd> is end of file.<br>
+Source: <a href="https://github.com/oraccha/linux-0.01">github.com/oraccha/linux-0.01</a> (Linux 0.01 © 1991 Linus Torvalds) ·
+/bin/sh is GNU bash 1.05 (GPL), source in the <a href="https://github.com/oldlinux-web/oldlinux-files/tree/master/bin/old/bash">oldlinux archive</a></footer>
+<textarea id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+<script type="module">
+import { boot, Halt, COLS, ROWS } from './host.mjs';
+
+const screenEl = document.getElementById('screen');
+const kbd = document.getElementById('kbd'); // takes the keyboard (and IME, paste)
+const status = document.getElementById('status');
+
+// The 16 VGA colours and code page 437, as the text screen shows them.
+const PALETTE = ['#000', '#00a', '#0a0', '#0aa', '#a00', '#a0a', '#a50', '#aaa',
+  '#555', '#55f', '#5f5', '#5ff', '#f55', '#f5f', '#ff5', '#fff'];
+const CP437 = ' ☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼¶§▬↨↑↓→←∟↔▲▼' +
+  ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~⌂' +
+  'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐' +
+  '└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ';
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+let last = '';
+function draw(machine) {
+  const { cells, cursor } = machine.screen();
+  const key = cells.join(',') + ':' + cursor;
+  if (key !== last) {
+    last = key;
+    let html = '';
+    for (let y = 0; y < ROWS; y++) {
+      let run = '', runAttr = -1;
+      const flush = () => {
+        if (!run) return;
+        const fg = PALETTE[runAttr & 15], bg = PALETTE[(runAttr >> 4) & 7];
+        html += runAttr === 0x07 ? esc(run) : `<span style="color:${fg};background:${bg}">${esc(run)}</span>`;
+        run = '';
+      };
+      for (let x = 0; x < COLS; x++) {
+        const i = y * COLS + x, v = cells[i], ch = CP437[v & 0xff], attr = v >> 8;
+        if (i === cursor) {
+          flush();
+          // the hardware cursor: an underline in the cell's colour
+          html += `<span class="cur" style="box-shadow: inset 0 -3px ${(attr & 15) ? PALETTE[attr & 15] : '#aaa'}">${esc(ch)}</span>`;
+          runAttr = -1;
+          continue;
+        }
+        if (attr !== runAttr) { flush(); runAttr = attr; }
+        run += ch;
+      }
+      flush();
+      html += '\n';
+    }
+    screenEl.innerHTML = html;
+  }
+  requestAnimationFrame(() => draw(machine));
+}
+
+// What the 1991 keyboard driver (keyboard.s) sends for keys that type no text.
+const KEYS = {
+  Enter: '\n', Backspace: '\x7f', Tab: '\t', Escape: '\x1b',
+  ArrowUp: '\x1b[A', ArrowDown: '\x1b[B', ArrowRight: '\x1b[C', ArrowLeft: '\x1b[D',
+  Home: '\x1b[H', End: '\x1b[Y', PageUp: '\x1b[5~', PageDown: '\x1b[6~',
+  Insert: '\x1b[2~', Delete: '\x1b[3~',
+};
+for (let i = 1; i <= 12; i++) KEYS['F' + i] = '\x1b[[' + String.fromCharCode(64 + i);
+
+if (typeof WebAssembly.Suspending !== 'function') {
+  status.textContent = 'This browser lacks JSPI (WebAssembly.Suspending): use Chrome or Edge 137 or later.';
+} else {
+  try {
+    // The published page has the disk gzipped next to it; a checkout
+    // serves the build output, out/hd.img.
+    const loadDisk = async () => {
+      const gz = await fetch('hd.img.gz');
+      if (gz.ok)
+        return new Response(gz.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      const r = await fetch('../out/hd.img');
+      if (!r.ok) throw new Error('no disk image: run ./build.sh');
+      return r.arrayBuffer();
+    };
+    const [wasm, disk] = await Promise.all([
+      fetch('linux.wasm').then((r) => r.arrayBuffer()),
+      loadDisk(),
+    ]);
+    const t = performance.now();
+    const machine = await boot({
+      wasm,
+      disk: new Uint8Array(disk),
+      halted(e) {
+        status.textContent = e instanceof Halt ? 'halted (kernel panic)' : 'stopped: ' + e;
+        if (!(e instanceof Halt)) console.error(e);
+      },
+    });
+    status.textContent = `booted in ${Math.round(performance.now() - t)} ms`;
+    draw(machine);
+
+    const enc = new TextEncoder();
+    const send = (s) => machine.input(enc.encode(s));
+    kbd.focus();
+    document.addEventListener('click', () => kbd.focus());
+    kbd.addEventListener('focus', () => document.body.classList.add('focused'));
+    kbd.addEventListener('blur', () => document.body.classList.remove('focused'));
+    // Keys that type no text, and Ctrl-letter. Not while an IME is
+    // composing: then they are the IME's.
+    let composing = false;
+    kbd.addEventListener('keydown', (e) => {
+      if (composing || e.isComposing || e.keyCode === 229) return;
+      let s = null;
+      if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1) {
+        const c = e.key.toUpperCase().charCodeAt(0);
+        if (c >= 64 && c < 96) s = String.fromCharCode(c - 64);
+      } else if (KEYS[e.key]) s = KEYS[e.key];
+      if (s !== null) {
+        e.preventDefault();
+        send(s);
+      }
+    });
+    // Text: typed characters and paste. The console is ASCII, so
+    // full-width letters from a Japanese IME become ASCII.
+    const sendText = (text) => {
+      text = text.normalize('NFKC').replace(/\r\n?/g, '\n').replace(/[^\x00-\x7f]/g, '');
+      if (text) send(text);
+    };
+    kbd.addEventListener('input', (e) => {
+      if (composing || e.isComposing) return; // wait for compositionend
+      const text = e.inputType === 'insertLineBreak' ? '\n' : kbd.value;
+      kbd.value = '';
+      sendText(text);
+    });
+    const hint = status.textContent;
+    kbd.addEventListener('compositionstart', () => {
+      composing = true;
+      status.textContent = 'IME is on: its text is sent when committed; switch to direct input for commands';
+    });
+    kbd.addEventListener('compositionend', (e) => {
+      composing = false;
+      status.textContent = hint;
+      kbd.value = '';
+      sendText(e.data || '');
+    });
+  } catch (e) {
+    status.textContent = 'failed: ' + e;
+    console.error(e);
+  }
+}
+</script>
+</body>
+</html>
